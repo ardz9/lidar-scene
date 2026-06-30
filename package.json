@@ -6,7 +6,8 @@
     "@types/three": "^0.156.0",
     "buffer": "^5.5.0||^6.0.0",
     "parcel": "^2.9.3",
-    "typescript": "^5.2.2"
+    "typescript": "^5.2.2",
+    "vitest": "^4.1.9"
   },
   "dependencies": {
     "@react-three/drei": "^9.86.3",
