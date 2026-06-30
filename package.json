@@ -2,7 +2,10 @@
   "name": "pandaset-challenge",
   "version": "1.0.0",
   "license": "MIT",
+  "type": "module",
   "devDependencies": {
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
     "@types/three": "^0.156.0",
     "buffer": "^5.5.0||^6.0.0",
     "parcel": "^2.9.3",
@@ -16,5 +19,12 @@
     "react-dom": "^18.2.0",
     "react-use": "^17.4.0",
     "three": "^0.157.0"
+  },
+  "scripts": {
+    "start": "parcel src/index.html",
+    "build": "parcel build src/index.html",
+    "check": "tsc --noEmit",
+    "test": "vitest",
+    "test:run": "vitest run"
   }
 }
