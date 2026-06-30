@@ -29,25 +29,36 @@ export async function loadFrameZero(signal?: AbortSignal): Promise<ParsedFrame> 
 
     let centroidX = 0;
     let centroidY = 0;
+    let valid = 0;
 
-    for (const [x, y] of points) {
+    for (const [x, y, z] of points) {
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+            console.warn(`Invalid point: [${x}, ${y}, ${z}]`);
+            continue;
+        }
+
         centroidX += x;
         centroidY += y;
+        valid++;
     }
     
-    centroidX /= count;
-    centroidY /= count;
+    centroidX /= valid;
+    centroidY /= valid;
     const offset: Vec3 = [centroidX, centroidY, 0];
     
     const positions = new Float32Array(count * 3);
+    let validIndex = 0;
 
     for (let i = 0; i < count; i++) {
         const point = points[i];
         if (!point) throw new Error(`Missing point at index ${i}`);
+
         const [x, y, z] = point;
-        positions[i * 3] = x - centroidX;
-        positions[i * 3 + 1] = y - centroidY;
-        positions[i * 3 + 2] = z;
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+
+        positions[validIndex++] = x - centroidX;
+        positions[validIndex++] = y - centroidY;
+        positions[validIndex++] = z; // true height for color shader
     }
 
     return { positions, offset, count };

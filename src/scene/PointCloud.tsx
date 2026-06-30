@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useThree } from '@react-three/fiber';
 import { loadFrameZero, type ParsedFrame } from '@/data/loadFrame';
+import { HeightColorMaterial } from '@/scene/HeightColorMaterial';
 
 export function PointCloud() {
     const [frame, setFrame] = useState<ParsedFrame | null>(null);
+    const dpr = useThree((state) => state.gl.getPixelRatio());
 
     useEffect(() => {
         const abortController = new AbortController();
@@ -30,7 +33,13 @@ export function PointCloud() {
                     args={[frame.positions, 3]}
                 />
             </bufferGeometry>
-            <pointsMaterial size={1.5} sizeAttenuation={false} color="white" />
+            <heightColorMaterial
+                key={HeightColorMaterial.key}
+                uMin={-3}
+                uMax={8}
+                uSize={1.5}
+                uPixelRatio={dpr}
+            />
         </points>
     )
 }
