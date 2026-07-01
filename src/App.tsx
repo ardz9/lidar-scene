@@ -3,13 +3,16 @@ import { useState } from 'react';
 import type { CuboidHover } from './types/pandaset';
 import { Tooltip } from './ui/Tooltip';
 import { FrameStepper } from './ui/FrameStepper';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 
 export function App() {
     const [hoveredCuboid, setHoveredCuboid] = useState<CuboidHover | null>(null);
     
     return (
         <>
-            <Viewer onHover={setHoveredCuboid} />;
+            <ErrorBoundary>
+                <Viewer onHover={setHoveredCuboid} />;
+            </ErrorBoundary>
             <Tooltip hoveredCuboid={hoveredCuboid} />
             <FrameStepper />
         </>
