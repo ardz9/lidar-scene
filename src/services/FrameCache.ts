@@ -33,30 +33,24 @@ export class FrameCache {
     loadFrame(index: number): void {
         this.desired = index;
 
-        // Abort any in-flight loads that are no longer the desired frame, and drop
-        // them immediately so a quick return to the same index re-triggers the load.
-        for (const [pending, controller] of this.inFlight) {
-            if (pending !== index) {
-                controller.abort();
-                this.inFlight.delete(pending);
-            }
-        }
-
         const cached = this.map.get(index);
         if(cached) {
-            this.emitReady(index, cached); // Syncronously emit ready if already cached
+            this.emitReady(index, cached); // Synchronously emit if already cached
             return;
         }
 
         if (this.inFlight.has(index)) {
-            return; // Already loading
+            return; // Already loading; the desired guard below applies it when it resolves
         }
 
+        // Superseded loads are deliberately NOT cancelled: they keep running so their
+        // result lands in the cache and a revisit is instant. We "prioritize" the current
+        // frame only in what we apply — the desired guard below emits just the live frame.
         const controller = new AbortController();
         this.inFlight.set(index, controller);
 
-        // Only clear the in-flight slot if it still belongs to this request; a superseded
-        // request that lost the slot (or was replaced by a newer one) must not evict it.
+        // Clear the in-flight slot only if it still belongs to this request (guards the
+        // clear() race, where the slot may already be gone).
         const settle = () => {
             if (this.inFlight.get(index) === controller) this.inFlight.delete(index);
         };
@@ -64,16 +58,16 @@ export class FrameCache {
         this.loader
             .loadFrame(index, controller.signal)
             .then((frameData) => {
-                this.map.set(index, frameData); // Cache always
+                this.map.set(index, frameData); // Cache every completed frame, desired or not
                 settle();
 
-                if (this.desired === index) { // Only emit ready if still desired
+                if (this.desired === index) { // Only apply the frame the user is actually on
                     this.emitReady(index, frameData);
                 }
             })
             .catch((error: unknown) => {
                 settle();
-                if (error instanceof DOMException && error.name === 'AbortError') return; // Superseded, expected
+                if (error instanceof DOMException && error.name === 'AbortError') return; // Only from clear()
                 console.error(`Failed to load frame ${index}:`, error);
             });
     }

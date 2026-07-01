@@ -84,7 +84,7 @@ describe('FrameCache', () => {
         expect(cache.cachedCount()).toBe(1);
     });
 
-    it('aborts superseded loads and applies only the latest when stepped rapidly', async () => {
+    it('keeps superseded loads running to warm the cache, applying only the current frame', async () => {
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         const loader = new FakeLoader();
         const cache = new FrameCache({ loader });
@@ -96,21 +96,50 @@ describe('FrameCache', () => {
         cache.loadFrame(1);
         cache.loadFrame(2);
 
-        // Each superseded request was aborted; only the latest is still live.
-        expect(loader.signalFor(0)?.aborted).toBe(true);
-        expect(loader.signalFor(1)?.aborted).toBe(true);
+        // Superseded loads are NOT cancelled — they stay in flight to populate the cache.
+        expect(loader.signalFor(0)?.aborted).toBe(false);
+        expect(loader.signalFor(1)?.aborted).toBe(false);
         expect(loader.signalFor(2)?.aborted).toBe(false);
 
-        // A late resolve of a superseded frame must not leak through.
-        loader.resolve(0, makeFrame(1));
-        loader.resolve(2, makeFrame(2));
+        // All three complete (in any order); every result is cached...
+        const f0 = makeFrame(1);
+        const f1 = makeFrame(2);
+        const f2 = makeFrame(3);
+        loader.resolve(0, f0);
+        loader.resolve(1, f1);
+        loader.resolve(2, f2);
         await flush();
 
+        // ...but only the current frame (2) is applied to subscribers.
         expect(ready).toEqual([2]);
-        expect(cache.getFrame(2)).not.toBeNull();
-        expect(cache.getFrame(1)).toBeNull();
-        // Aborts are expected — they must never be logged as failures.
+        expect(cache.getFrame(0)).toBe(f0);
+        expect(cache.getFrame(1)).toBe(f1);
+        expect(cache.getFrame(2)).toBe(f2);
+        expect(cache.cachedCount()).toBe(3);
         expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('serves a backgrounded frame from cache on revisit without re-fetching', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader });
+        const ready: number[] = [];
+        cache.onReady((index) => ready.push(index));
+
+        // Ask for 0, then jump to 1 before 0 finishes.
+        cache.loadFrame(0);
+        cache.loadFrame(1);
+
+        // 0 finishes in the background: cached, but not applied because 1 is current.
+        const f0 = makeFrame(1);
+        loader.resolve(0, f0);
+        await flush();
+        expect(ready).toEqual([]);
+        expect(cache.getFrame(0)).toBe(f0);
+
+        // Step back to 0: served synchronously from cache, with no second fetch.
+        cache.loadFrame(0);
+        expect(ready).toEqual([0]);
+        expect(loader.callsFor(0)).toBe(1);
     });
 
     it('emits synchronously from cache without re-fetching', async () => {
