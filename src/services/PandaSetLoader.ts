@@ -72,7 +72,7 @@ function buildFrameData(rawFrame: RawFrame, offset: Vec3): FrameData {
 
 export class PandaSetLoader implements FrameLoader {
     // Constant frame-0 offset for recentering all frames to the same origin
-    private frame0?: Promise<{data: FrameData, offset: Vec3}>;
+    private frame0: Promise<{data: FrameData, offset: Vec3}> | undefined;
 
     private ensureFrame0(): Promise<{data: FrameData, offset: Vec3}> {
         if (!this.frame0) {
@@ -85,7 +85,10 @@ export class PandaSetLoader implements FrameLoader {
                     data: buildFrameData(rawFrame, offset),
                     offset,
                 };
-            })();
+            })().catch((err) => {
+                this.frame0 = undefined;
+                throw err;
+            });
         }
 
         return this.frame0;
