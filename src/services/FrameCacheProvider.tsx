@@ -3,10 +3,10 @@ import { FrameCache } from '@/services/FrameCache';
 import { PandaSetLoader } from './PandaSetLoader';
 import { useViewerStore } from '@/store/useViewerStore';
 
-const CaceheContext = createContext<FrameCache | null>(null);
+const CacheContext = createContext<FrameCache | null>(null);
 
 export function useFrameCache(): FrameCache {
-    const cache = useContext(CaceheContext);
+    const cache = useContext(CacheContext);
     if (!cache) throw new Error('useFrameCache must be used within a FrameCacheProvider');
     return cache;
 }
@@ -27,5 +27,5 @@ export function FrameCacheProvider({ children }: { children: React.ReactNode }) 
         };
     }, [cache]);
 
-    return <CaceheContext.Provider value={cache}>{children}</CaceheContext.Provider>;
+    return <CacheContext.Provider value={cache}>{children}</CacheContext.Provider>;
 }
