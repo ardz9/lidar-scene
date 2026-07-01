@@ -1,4 +1,4 @@
-export const heightFragmentShader = /* glsl */ `
+export const heightFragmentShader = /* glsl */`
 varying float vT;
 
 // Turbo colormap polynomial. Anton Mikhailov, Copyright 2019 Google LLC. Apache-2.0.
@@ -12,7 +12,7 @@ vec3 turbo(float x) {
     const vec2 kGreenVec2 = vec2(4.27729857, 2.82956604);
     const vec2 kBlueVec2 = vec2(-89.90310912, 27.34824973);
   
-    x = saturate(x);
+    x = clamp(x, 0.0, 1.0);
     vec4 v4 = vec4( 1.0, x, x * x, x * x * x);
     vec2 v2 = v4.zw * v4.z;
     return vec3(

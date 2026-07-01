@@ -11,7 +11,8 @@ export function PointCloud() {
     const cache = useFrameCache();
     const attributeRef = useRef<THREE.BufferAttribute>(null);
     const geometryRef = useRef<THREE.BufferGeometry>(null);
-    const bufferRef = useRef<Float32Array>(new Float32Array(MAX_POINTS * 3));
+    const bufferRef = useRef<Float32Array | null>(null);
+    const positionBuffer = (bufferRef.current ??= new Float32Array(MAX_POINTS * 3));
 
     useEffect(() => {
         geometryRef.current?.setDrawRange(0, 0); // Draw nothing until first frame is loaded
@@ -23,13 +24,12 @@ export function PointCloud() {
             const geometry = geometryRef.current;
             if (!attribute || !geometry) return;
 
-            (attribute.array as Float32Array).set(frameData.positions.subarray(0, frameData.count * 3));
+            const n = Math.min(frameData.count, MAX_POINTS);
+            (attribute.array as Float32Array).set(frameData.positions.subarray(0, n * 3));
             attribute.needsUpdate = true;
-            geometry.setDrawRange(0, frameData.count);
+            geometry.setDrawRange(0, n);
             useViewerStore.getState().setCurrentCuboids(frameData.cuboids);
         });
-
-        console.log('PointCloud mounted, subscribing to frame cache', cache);
 
         return unsubscribe;
     }, [cache]);
@@ -40,7 +40,7 @@ export function PointCloud() {
                 <bufferAttribute
                     ref={attributeRef}
                     attach="attributes-position"
-                    args={[bufferRef.current, 3]}
+                    args={[positionBuffer, 3]}
                 />
             </bufferGeometry>
             <heightColorMaterial
