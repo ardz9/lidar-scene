@@ -1,90 +1,74 @@
 import { frameUrl } from '@/data/frameSource';
-import type { RawFrame, FrameData, Vec3, Cuboid, FrameLoader } from '@/types/pandaset';
+import type { RawFrame, FrameData, Vec3, Cuboid, FrameLoader, ParseResponse, ParseRequest } from '@/types/pandaset';
 
-async function fetchRaw(index: number, signal?: AbortSignal): Promise<RawFrame> {
+async function fetchBytes(index: number, signal?: AbortSignal): Promise<ArrayBuffer> {
     const response = await fetch(frameUrl(index), { signal: signal ?? null });
 
     if (!response.ok) throw new Error(`Failed to load frame ${index}: ${response.status} ${response.statusText}`);
 
-    return (await response.json()) as RawFrame;
+    return response.arrayBuffer();
 }
 
-function centroidXY(rawFrame: RawFrame): [number, number] {
-    let centroidX = 0;
-    let centroidY = 0;
-    let valid = 0;
+type FrameResult = { data: FrameData; offset: Vec3 };
 
-    for (const [x, y] of rawFrame.points) {
-        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-        
-        centroidX += x;
-        centroidY += y;
-        valid++;
-    }
-
-    return valid > 0 ? [centroidX / valid, centroidY / valid] : [0, 0];
-}
-
-function buildFrameData(rawFrame: RawFrame, offset: Vec3): FrameData {
-    const [offsetX, offsetY] = offset;
-    const points = rawFrame.points;
-    const flatPositions = new Float32Array(points.length * 3);
-    let validIndex = 0;
-
-    for (const [x, y, z] of points) {
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-
-        flatPositions[validIndex++] = x - offsetX;
-        flatPositions[validIndex++] = y - offsetY;
-        flatPositions[validIndex++] = z; // true height for color shader
-    }
-
-    const validPositions = flatPositions.slice(0, validIndex);
-    const count = validIndex / 3;
-
-    const cuboids: Cuboid[] = [];
-
-    for (const cuboid of rawFrame.cuboids) {
-        cuboids.push({
-            uuid: cuboid.uuid,
-            label: cuboid.label,
-            stationary: cuboid.stationary,
-            center: [
-                cuboid['position.x'] - offsetX,
-                cuboid['position.y'] - offsetY,
-                cuboid['position.z'],
-            ],
-            dimensions: [
-                cuboid['dimensions.x'],
-                cuboid['dimensions.y'],
-                cuboid['dimensions.z'],
-            ],
-            yaw: cuboid.yaw,
-        });
-    }
-
-    return {
-        positions: validPositions,
-        count,
-        cuboids,
-    }
-}
 
 export class PandaSetLoader implements FrameLoader {
     // Constant frame-0 offset for recentering all frames to the same origin
-    private frame0: Promise<{data: FrameData, offset: Vec3}> | undefined;
+    private frame0: Promise<FrameResult> | undefined;
+
+    private readonly worker: Worker;
+    private nextId = 0;
+    private readonly pending = new Map<number, { resolve: (value: FrameResult) => void; reject: (reason: unknown) => void; }>();
+
+    constructor() {
+        this.worker = new Worker(new URL('../workers/parseFrame.worker.ts', import.meta.url), { type: 'module' });
+
+        this.worker.onmessage = (event: MessageEvent<ParseResponse>) => {
+            const response = event.data;
+            const entry = this.pending.get(response.id);
+
+            if (!entry) return; // Already timed out or cancelled
+
+            this.pending.delete(response.id);
+
+            if (response.ok) {
+                entry.resolve({
+                    data: {
+                        positions: response.positions,
+                        count: response.count,
+                        cuboids: response.cuboids,
+                    },
+                    offset: response.offset,
+                });
+            } else {
+                entry.reject(new Error(response.error));
+            }
+        }
+    }
+
+    // Fetch in main thread to preserve AbortSignal access. Hand to worker for decode, parsing and Float32Array conversion. Centroid is also calculated in worker for frame 0, and returned to main thread for recentering all frames to same origin.
+    private parseInWorker(index: number, buffer: ArrayBuffer, offset: Vec3 | null): Promise<FrameResult> {
+        const id = this.nextId++;
+
+        const request: ParseRequest = {
+            id,
+            index,
+            buffer,
+            offset,
+        };
+
+        return new Promise((resolve, reject) => {
+            this.pending.set(id, { resolve, reject });
+            this.worker.postMessage(request, [buffer]); // Raw bytes transfer prevents copy overhead
+        });
+    }
 
     private ensureFrame0(): Promise<{data: FrameData, offset: Vec3}> {
         if (!this.frame0) {
             this.frame0 = (async () => {
-                const rawFrame = await fetchRaw(0);
-                const [centroidX, centroidY] = centroidXY(rawFrame);
-                const offset: Vec3 = [centroidX, centroidY, 0];
-                
-                return {
-                    data: buildFrameData(rawFrame, offset),
-                    offset,
-                };
+                const buffer = await fetchBytes(0);
+
+                return this.parseInWorker(0, buffer, null);
             })().catch((err) => {
                 this.frame0 = undefined;
                 throw err;
@@ -101,7 +85,9 @@ export class PandaSetLoader implements FrameLoader {
             return frame0Data;
         }
 
-        const rawFrame = await fetchRaw(index, signal);
-        return buildFrameData(rawFrame, offset);
+        const buffer = await fetchBytes(index);
+        const { data } = await this.parseInWorker(index, buffer, offset);
+
+        return data;
     }
 }

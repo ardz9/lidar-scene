@@ -47,3 +47,14 @@ export interface CuboidHover {
 export interface FrameLoader {
     loadFrame(index: number, signal?: AbortSignal): Promise<FrameData>;
 }
+
+export interface ParseRequest {
+    id: number;
+    index: number;
+    buffer: ArrayBuffer; // Raw JSON bytes.
+    offset: Vec3 | null; // null for frame 0 to calculate centroid, otherwise frame 0 offset to recenter all frames to same origin
+}
+
+export type ParseResponse = 
+    | { id: number; ok: true; index: number; positions: Float32Array; count: number; cuboids: Cuboid[]; offset: Vec3; }
+    | { id: number; ok: false; index: number; error: string; };
