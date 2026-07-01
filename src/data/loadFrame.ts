@@ -1,4 +1,4 @@
-import type { RawFrame, Vec3 } from '@/types/pandaset';
+import type { RawFrame, Vec3, RawCuboid, Cuboid } from '@/types/pandaset';
 
 const URL_BASE = 'https://static.scale.com/uploads/pandaset-challenge';
 export const FRAME_COUNT = 50;
@@ -12,6 +12,7 @@ export interface ParsedFrame {
     positions: Float32Array;
     offset: Vec3;
     count: number;
+    cuboids: Cuboid[];
 }
 
 /**
@@ -61,5 +62,25 @@ export async function loadFrameZero(signal?: AbortSignal): Promise<ParsedFrame> 
         positions[validIndex++] = z; // true height for color shader
     }
 
-    return { positions, offset, count };
+    const cuboids: Cuboid[] = [];
+    for (const rawCuboid of rawFrame.cuboids) {
+        cuboids.push({
+            uuid: rawCuboid.uuid,
+            label: rawCuboid.label,
+            stationary: rawCuboid.stationary,
+            center: [
+                rawCuboid['position.x'] - centroidX,
+                rawCuboid['position.y'] - centroidY,
+                rawCuboid['position.z'],
+            ],
+            dimensions: [
+                rawCuboid['dimensions.x'],
+                rawCuboid['dimensions.y'],
+                rawCuboid['dimensions.z'],
+            ],
+            yaw: rawCuboid.yaw,
+        });
+    }
+
+    return { positions, offset, count, cuboids };
 }
