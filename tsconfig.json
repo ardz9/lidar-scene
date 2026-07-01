@@ -45,5 +45,8 @@
     "paths": {
       "@/*": ["./src/*"]
     }
-  }
+  },
+
+  // Only compile app sources; build-tool configs (e.g. vitest.config.ts) live at content root
+  "include": ["src"]
 }

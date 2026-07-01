@@ -21,6 +21,12 @@ export interface RawFrame {
     cuboids: RawCuboid[];
 }
 
+export interface FrameData {
+    positions: Float32Array; // flat, recentered XYZ
+    count: number;
+    cuboids: Cuboid[];
+}
+
 export interface Cuboid {
     uuid: string;
     label:string;
@@ -36,4 +42,8 @@ export interface CuboidHover {
     label: string;
     dimensions: Vec3;
     stationary: boolean;
+}
+
+export interface FrameLoader {
+    loadFrame(index: number, signal?: AbortSignal): Promise<FrameData>;
 }

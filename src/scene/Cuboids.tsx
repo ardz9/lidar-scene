@@ -1,19 +1,19 @@
 import { useState } from 'react';
-import type { Cuboid, CuboidHover } from '@/types/pandaset';
+import type { CuboidHover } from '@/types/pandaset';
 import { Edges, useCursor } from '@react-three/drei';
 import { DoubleSide } from 'three';
+import { useViewerStore } from '@/store/useViewerStore';
 
 const FACE = '#38bdf8';
 const EDGE = '#7dd3fc';
 const EDGE_HOVER = '#e0f2fe';
 
 export function Cuboids({
-    cuboids,
     onHover,
 }: {
-    cuboids: Cuboid[];
     onHover: (cuboidHover: CuboidHover | null) => void;
 }) {
+    const cuboids = useViewerStore((state) => state.currentCuboids);
     const [hoveredUuid, setHoveredUuid] = useState<string | null>(null);
     useCursor(hoveredUuid !== null);
 

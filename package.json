@@ -4,6 +4,7 @@
   "license": "MIT",
   "type": "module",
   "devDependencies": {
+    "@types/node": "^26.0.1",
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@types/three": "^0.156.0",
