@@ -8,11 +8,15 @@ export interface CacheStatus {
     desired: number;
     residentCount: number;
     inFlightCount: number;
-    currentBytes: number; // resident heap - the metric the cap governs
-    wireBytes: number; // resident wire size - HUD only, not capped
+    currentBytes: number; // resident heap, the metric the cap governs
+    wireBytes: number; // resident wire size, HUD only, not capped
     capBytes: number; // Infinity = uncapped
     evictedCount: number;
+    nearCap: boolean; // crossed NEAR_CAP_FRACTION of capBytes
+    residency: FrameState[]; // per-frame state, index-aligned, empty when frameCount is unbounded
 }
+
+const NEAR_CAP_FRACTION = 0.85;
 
 const raf: (cb: FrameRequestCallback) => number =
     typeof requestAnimationFrame === 'function'
@@ -37,6 +41,7 @@ export class FrameCache {
     private accessTick = 0;
     private currentBytes = 0;
     private currentWireBytes = 0;
+    private nearCap = false;
 
     constructor(opts: {
         loader: FrameLoader;
@@ -81,6 +86,8 @@ export class FrameCache {
             wireBytes: this.currentWireBytes,
             capBytes: this.capBytes,
             evictedCount: this.evicted.size,
+            nearCap: this.nearCap,
+            residency: this.residencySnapshot(),
         };
     }
 
@@ -121,11 +128,31 @@ export class FrameCache {
         this.accessTick = 0;
         this.currentBytes = 0;
         this.currentWireBytes = 0;
+        this.nearCap = false;
         this.notify();
     }
 
     private notify(): void {
+        this.updateNearCap();
         this.emit?.(this.status());
+    }
+
+    private updateNearCap(): void {
+        const crossed = this.currentBytes >= this.capBytes * NEAR_CAP_FRACTION;
+        if (crossed && !this.nearCap) {
+            console.warn(`FrameCache: resident bytes near cap (${this.currentBytes} / ${this.capBytes})`);
+        }
+
+        this.nearCap = crossed;
+    }
+
+    private residencySnapshot(): FrameState[] {
+        if (!Number.isFinite(this.frameCount)) return [];
+
+        const residency: FrameState[] = [];
+        for (let i = 0; i < this.frameCount; i++) residency.push(this.stateOf(i));
+
+        return residency;
     }
 
     // Superseded loads keep running to warm the cache; `desired` gates what actually gets applied.
@@ -161,7 +188,7 @@ export class FrameCache {
     }
 
     // Evicts least-recently-viewed unpinned frames until under cap. Pinned (the window ∪ visible)
-    // always wins - if only pinned frames remain, exceed the cap rather than drop a needed frame.
+    // always wins, if only pinned frames remain, exceed the cap rather than drop a needed frame.
     private evictToFit(): void {
         if (this.currentBytes <= this.capBytes) return;
 
@@ -174,7 +201,7 @@ export class FrameCache {
             for (const i of this.map.keys()) {
                 if (pinned.has(i)) continue;
 
-                const accessed = this.lastAccess.get(i) ?? 0; // never viewed => evicted first
+                const accessed = this.lastAccess.get(i) ?? 0; // never viewed, evicted first
                 if (accessed < oldest) {
                     oldest = accessed;
                     victim = i;

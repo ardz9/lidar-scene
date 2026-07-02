@@ -4,10 +4,12 @@ import type { CuboidHover } from './types/pandaset';
 import { Tooltip } from './ui/Tooltip';
 import { FrameStepper } from './ui/FrameStepper';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+import { CacheHud } from './ui/CacheHud';
+import { ResidencyStrip } from './ui/ResidencyStrip';
 
 export function App() {
     const [hoveredCuboid, setHoveredCuboid] = useState<CuboidHover | null>(null);
-    
+
     return (
         <>
             <ErrorBoundary>
@@ -15,6 +17,8 @@ export function App() {
             </ErrorBoundary>
             <Tooltip hoveredCuboid={hoveredCuboid} />
             <FrameStepper />
+            <CacheHud />
+            <ResidencyStrip />
         </>
     );
 }

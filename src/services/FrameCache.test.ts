@@ -369,4 +369,80 @@ describe('FrameCache', () => {
             assertInvariant();
         }
     });
+
+    it('warns once when resident bytes cross the near-cap threshold, then stays quiet while it holds', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50, back: 0, forward: 0, capBytes: 500 }); // 85% = 425
+
+        for (const i of [0, 1, 2]) {
+            cache.loadFrame(i);
+            loader.resolve(i, makeFrame(10));
+            await flush();
+        }
+        expect(cache.status().currentBytes).toBe(360); // 72%, below threshold
+        expect(cache.status().nearCap).toBe(false);
+        expect(warnSpy).not.toHaveBeenCalled();
+
+        cache.loadFrame(3); // 480 bytes, 96%, crosses the threshold
+        loader.resolve(3, makeFrame(10));
+        await flush();
+        expect(cache.status().nearCap).toBe(true);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+
+        cache.loadFrame(4); // forces eviction, but stays above 425 -> no second warning
+        loader.resolve(4, makeFrame(10));
+        await flush();
+        expect(cache.status().nearCap).toBe(true);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('resets the near-cap flag on clear, so a fresh crossing warns again', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50, back: 0, forward: 0, capBytes: 500 });
+
+        for (const i of [0, 1, 2, 3]) {
+            cache.loadFrame(i);
+            loader.resolve(i, makeFrame(10));
+            await flush();
+        }
+        expect(cache.status().nearCap).toBe(true);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+
+        cache.clear();
+        expect(cache.status().nearCap).toBe(false);
+
+        for (const i of [10, 11, 12, 13]) {
+            cache.loadFrame(i);
+            loader.resolve(i, makeFrame(10));
+            await flush();
+        }
+        expect(cache.status().nearCap).toBe(true);
+        expect(warnSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('exposes per-frame residency in status(), matching stateOf for every frame', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 5, back: 0, forward: 0 });
+
+        cache.loadFrame(0);
+        loader.resolve(0, makeFrame(10));
+        await flush();
+        cache.loadFrame(1); // left in flight, unresolved
+
+        const residency = cache.status().residency;
+        expect(residency).toHaveLength(5);
+        for (let i = 0; i < 5; i++) expect(residency[i]).toBe(cache.stateOf(i));
+        expect(residency[0]).toBe('resident');
+        expect(residency[1]).toBe('loading');
+        expect(residency[2]).toBe('absent');
+    });
+
+    it('reports an empty residency array when frameCount is unbounded', () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader });
+
+        expect(cache.status().residency).toEqual([]);
+    });
 });
