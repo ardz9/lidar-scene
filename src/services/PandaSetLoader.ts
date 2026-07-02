@@ -61,7 +61,9 @@ export class PandaSetLoader implements FrameLoader {
                 data: { 
                     positions: response.positions, 
                     count: response.count, 
-                    cuboids: response.cuboids 
+                    cuboids: response.cuboids,
+                    wireBytes: response.wireBytes,
+                    byteSize: response.wireBytes
                 }, 
                 offset: response.offset 
             });

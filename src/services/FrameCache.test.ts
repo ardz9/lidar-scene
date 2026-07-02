@@ -3,10 +3,13 @@ import { FrameCache } from '@/services/FrameCache';
 import type { FrameData, FrameLoader } from '@/types/pandaset';
 
 function makeFrame(count: number): FrameData {
+    const positions = new Float32Array(count * 3);
     return {
-        positions: new Float32Array(count * 3),
+        positions,
         count,
         cuboids: [],
+        byteSize: positions.byteLength,
+        wireBytes: 0
     };
 }
 
@@ -173,7 +176,7 @@ describe('FrameCache', () => {
         for (const i of expectedWindow) expect(loader.callsFor(i)).toBe(1);
         expect(loader.callsFor(-1)).toBe(0);
         expect(loader.callsFor(7)).toBe(0);
-    })
+    });
 
     it('aborts in-flight loads when their frame leaves the prefetch window', async () => {
         const loader = new FakeLoader();
@@ -191,5 +194,26 @@ describe('FrameCache', () => {
 
         for (const i of abortedWindow) expect(loader.signalFor(i)?.aborted).toBe(true);
         for (const i of newWindow) expect(loader.callsFor(i)).toBe(1);
+    });
+
+    it('tracks resident bytes and reports per-frame state', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50 });
+
+        expect(cache.status().currentBytes).toBe(0);
+        expect(cache.stateOf(0)).toBe('absent');
+
+        const f0 = makeFrame(10);
+        cache.loadFrame(0);
+        expect(cache.stateOf(0)).toBe('loading');
+
+        loader.resolve(0, f0);
+        await flush();
+
+        expect(cache.status().residentCount).toBe(1);
+        expect(cache.status().currentBytes).toBe(f0.byteSize);
+        expect(cache.stateOf(0)).toBe('resident');
+        expect(cache.stateOf(1)).toBe('loading');
+        expect(cache.stateOf(20)).toBe('absent');
     })
 });

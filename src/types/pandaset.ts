@@ -25,6 +25,8 @@ export interface FrameData {
     positions: Float32Array; // flat, recentered XYZ
     count: number;
     cuboids: Cuboid[];
+    byteSize: number;
+    wireBytes: number;
 }
 
 export interface Cuboid {
@@ -57,5 +59,5 @@ export interface ParseRequest {
 }
 
 export type ParseResponse = 
-    | { id: number; ok: true; index: number; positions: Float32Array; count: number; cuboids: Cuboid[]; offset: Vec3; }
+    | { id: number; ok: true; index: number; positions: Float32Array; count: number; cuboids: Cuboid[]; offset: Vec3; byteSize: number; wireBytes: number; }
     | { id: number; ok: false; index: number; error: string; };

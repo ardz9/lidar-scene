@@ -70,6 +70,7 @@ const ctx = self as unknown as {
 
 ctx.onmessage = (event) => {
     const { id, index, buffer, offset } = event.data;
+    const wireBytes = buffer.byteLength; // HUD metric - raw JSON size before decode
 
     try {
         const json = Buffer.from(buffer).toString('utf8');
@@ -81,6 +82,8 @@ ctx.onmessage = (event) => {
         })();
 
         const { positions, count, cuboids } = buildFrameData(rawFrame, resolvedOffset);
+        const byteSize = positions.byteLength; // frame's heap cost, used for cap
+
         const response: ParseResponse = {
             id,
             ok: true,
@@ -89,6 +92,8 @@ ctx.onmessage = (event) => {
             count,
             cuboids,
             offset: resolvedOffset,
+            byteSize,
+            wireBytes
         }
 
         ctx.postMessage(response, [positions.buffer as ArrayBuffer]);

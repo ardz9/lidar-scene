@@ -2,6 +2,16 @@ import type { FrameData, FrameLoader } from '@/types/pandaset';
 
 export type OnReady = (index: number, frameData: FrameData) => void;
 
+export type FrameState = 'resident' | 'loading' | 'absent';
+
+export interface CacheStatus {
+    desired: number;
+    residentCount: number;
+    inFlightCount: number;
+    currentBytes: number;
+    wireBytes: number;
+}
+
 const reqAnimationFrame: (cb: FrameRequestCallback) => number = 
     typeof requestAnimationFrame === 'function' 
         ? requestAnimationFrame 
@@ -16,18 +26,28 @@ export class FrameCache {
     private readonly back: number;
     private readonly forward: number;
     private readonly frameCount: number;
+    private readonly emit: ((status: CacheStatus) => void) | undefined;
 
     private readonly map = new Map<number, FrameData>();
     private readonly inFlight = new Map<number, AbortController>();
     private readonly readyCallbacks = new Set<OnReady>();
     private desired = -1;
     private reconcileScheduled = false;
+    private currentBytes = 0;
+    private currentWireBytes = 0;
 
-    constructor(opts: { loader: FrameLoader; back?: number; forward?: number; frameCount?: number }) {
+    constructor(opts: { 
+        loader: FrameLoader; 
+        back?: number; 
+        forward?: number; 
+        frameCount?: number;  
+        emit?: (status: CacheStatus) => void;
+    }) {
         this.loader = opts.loader;
         this.back = opts.back ?? 2;
         this.forward = opts.forward ?? 6;
         this.frameCount = opts.frameCount ?? Number.POSITIVE_INFINITY;
+        this.emit = opts.emit;
     }
 
     onReady(callback: OnReady): () => void {
@@ -47,6 +67,24 @@ export class FrameCache {
         return this.map.get(index) ?? null;
     }
 
+    status(): CacheStatus {
+        return {
+            desired: this.desired,
+            residentCount: this.map.size,
+            inFlightCount: this.inFlight.size,
+            currentBytes: this.currentBytes,
+            wireBytes: this.currentWireBytes
+        };
+    }
+
+    stateOf(index: number): FrameState {
+        if (this.map.has(index)) return 'resident';
+
+        if (this.inFlight.has(index)) return 'loading';
+
+        return 'absent';
+    }
+
     loadFrame(index: number): void {
         this.desired = index;
         this.loader.setDesired?.(index);
@@ -54,11 +92,11 @@ export class FrameCache {
         const cached = this.map.get(index);
         if(cached) {
             this.emitReady(index, cached); // Synchronously emit if already cached
-            return;
         }
 
         this.request(index);
         this.scheduleReconcile();
+        this.notify();
     }
 
     cachedCount(): number {
@@ -71,6 +109,10 @@ export class FrameCache {
         this.inFlight.clear();
         this.readyCallbacks.clear();
         this.desired = -1;
+    }
+
+    private notify(): void {
+        this.emit?.(this.status());
     }
 
     private request(index: number): void {
@@ -87,11 +129,15 @@ export class FrameCache {
             .loadFrame(index, abortController.signal)
             .then((frameData) => {
                 this.map.set(index, frameData);
+                this.currentBytes += frameData.byteSize;
+                this.currentWireBytes += frameData.wireBytes;
                 settle();
                 
                 if (this.desired === index) {
                     this.emitReady(index, frameData);
                 }
+
+                this.notify();
             })
             .catch((error: unknown) => {
                 settle();
@@ -125,6 +171,7 @@ export class FrameCache {
         }
 
         for (const i of fwindow) this.request(i);
+        this.notify();
     }
 
     private windowFor (center: number): number[] {
