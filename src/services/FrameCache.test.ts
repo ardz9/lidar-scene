@@ -20,7 +20,7 @@ interface Deferred {
 
 /**
  * FrameLoader whose loads resolve only when the test says so, and that rejects with
- * an AbortError DOMException the moment its signal aborts — mirroring how fetch behaves.
+ * an AbortError DOMException the moment its signal aborts - mirroring how fetch behaves.
  */
 class FakeLoader implements FrameLoader {
     readonly calls: { index: number; signal: AbortSignal | undefined }[] = [];
@@ -99,7 +99,7 @@ describe('FrameCache', () => {
         cache.loadFrame(1);
         cache.loadFrame(2);
 
-        // Superseded loads are NOT cancelled — they stay in flight to populate the cache.
+        // Superseded loads are NOT cancelled - they stay in flight to populate the cache.
         expect(loader.signalFor(0)?.aborted).toBe(false);
         expect(loader.signalFor(1)?.aborted).toBe(false);
         expect(loader.signalFor(2)?.aborted).toBe(false);
@@ -233,7 +233,7 @@ describe('FrameCache', () => {
         cache.loadFrame(49);
         await flush();
 
-        // window [47..55] clamps to [47, 48, 49] — nothing past the end
+        // window [47..55] clamps to [47, 48, 49] - nothing past the end
         expect(new Set(loader.calls.map((call) => call.index))).toEqual(new Set([47, 48, 49]));
         expect(loader.callsFor(50)).toBe(0);
     });
@@ -264,5 +264,109 @@ describe('FrameCache', () => {
         cache.clear();
         expect(cache.status().currentBytes).toBe(0);
         expect(cache.residentCount()).toBe(0);
+    });
+
+    it('does not evict when everything fits under the cap', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50, back: 0, forward: 0, capBytes: 100_000 });
+        for (const i of [0, 1, 2, 3, 4]) {
+            cache.loadFrame(i);
+            loader.resolve(i, makeFrame(10));
+            await flush();
+        }
+        expect(cache.residentCount()).toBe(5);
+        expect(cache.status().currentBytes).toBe(5 * 120);
+        expect(cache.status().evictedCount).toBe(0);
+        expect(cache.status().currentBytes).toBeLessThanOrEqual(cache.status().capBytes);
+    });
+
+    it('evicts the least-recently-viewed unpinned frame under a tight cap', async () => {
+        const loader = new FakeLoader();
+        // No window (back/forward 0) => only the current frame is pinned, nothing auto-prefetched.
+        const cache = new FrameCache({ loader, frameCount: 50, back: 0, forward: 0, capBytes: 360 }); // 3 frames of 120
+
+        for (const i of [0, 1, 2]) {
+            cache.loadFrame(i);
+            loader.resolve(i, makeFrame(10));
+            await flush();
+        }
+        expect(cache.residentCount()).toBe(3);
+        expect(cache.status().currentBytes).toBe(360);
+
+        cache.loadFrame(3); // becomes the pinned current frame; forces eviction of the oldest unpinned (0)
+        loader.resolve(3, makeFrame(10));
+        await flush();
+
+        expect(cache.stateOf(0)).toBe('evicted'); // least recently viewed
+        expect(cache.getFrame(1)).not.toBeNull();
+        expect(cache.getFrame(2)).not.toBeNull();
+        expect(cache.getFrame(3)).not.toBeNull(); // pinned (current)
+        expect(cache.status().currentBytes).toBe(360);
+    });
+
+    it('never evicts a frame inside the current window', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50, capBytes: 360 }); // default window 2/6
+
+        cache.loadFrame(0);
+        loader.resolve(0, makeFrame(10));
+        await flush();
+
+        cache.loadFrame(30); // window [28..36]; frame 0 now unpinned
+        loader.resolve(30, makeFrame(10));
+        await flush();
+        loader.resolve(31, makeFrame(10)); // in-window prefetch, now resident
+        await flush();
+        loader.resolve(32, makeFrame(10)); // in-window prefetch -> forces eviction of the only unpinned frame (0)
+        await flush();
+
+        expect(cache.getFrame(30)).not.toBeNull(); // in window - protected
+        expect(cache.getFrame(31)).not.toBeNull();
+        expect(cache.getFrame(32)).not.toBeNull();
+        expect(cache.stateOf(0)).toBe('evicted');
+        expect(cache.status().currentBytes).toBeLessThanOrEqual(360);
+    });
+
+    it('marks evicted frames and clears the mark when they reload', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50, back: 0, forward: 0, capBytes: 240 }); // 2 frames
+
+        for (const i of [0, 1, 2]) {
+            cache.loadFrame(i);
+            loader.resolve(i, makeFrame(10));
+            await flush();
+        }
+        expect(cache.stateOf(0)).toBe('evicted');
+        expect(cache.status().evictedCount).toBe(1);
+
+        cache.loadFrame(0); // revisit an evicted frame -> re-requested
+        expect(cache.stateOf(0)).toBe('loading');
+        expect(cache.status().evictedCount).toBe(0);
+    });
+
+    it('holds the cap invariant after every insert', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50, back: 2, forward: 6, capBytes: 600 }); // 5 frames
+
+        const assertInvariant = () => {
+            const s = cache.status();
+            if (s.currentBytes > s.capBytes) {
+                const pinned = new Set<number>();
+                for (let d = -2; d <= 6; d++) {
+                    const i = s.desired + d;
+                    if (i >= 0 && i < 50) pinned.add(i);
+                }
+                for (let i = 0; i < 50; i++) {
+                    if (cache.stateOf(i) === 'resident') expect(pinned.has(i)).toBe(true);
+                }
+            }
+        };
+
+        for (const target of [0, 10, 20, 30, 5, 25, 45, 15]) {
+            cache.loadFrame(target);
+            loader.resolve(target, makeFrame(10));
+            await flush();
+            assertInvariant();
+        }
     });
 });
