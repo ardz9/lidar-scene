@@ -1,5 +1,5 @@
 import { frameUrl } from "@/data/frameSource";
-import type { FrameData, ParseRequest, ParseResponse, Vec3 } from "@/types/pandaset";
+import type { FrameData, FrameLoader, ParseRequest, ParseResponse, Vec3 } from "@/types/pandaset";
 
 async function fetchBytes(index: number, signal?: AbortSignal): Promise<ArrayBuffer> {
     const response = await fetch(frameUrl(index), { signal: signal ?? null });

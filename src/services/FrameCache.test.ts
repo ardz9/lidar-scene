@@ -84,7 +84,7 @@ describe('FrameCache', () => {
         expect(onReady).toHaveBeenCalledTimes(1);
         expect(onReady).toHaveBeenCalledWith(0, frame);
         expect(cache.getFrame(0)).toBe(frame);
-        expect(cache.cachedCount()).toBe(1);
+        expect(cache.residentCount()).toBe(1);
     });
 
     it('keeps superseded loads running to warm the cache, applying only the current frame', async () => {
@@ -118,7 +118,7 @@ describe('FrameCache', () => {
         expect(cache.getFrame(0)).toBe(f0);
         expect(cache.getFrame(1)).toBe(f1);
         expect(cache.getFrame(2)).toBe(f2);
-        expect(cache.cachedCount()).toBe(3);
+        expect(cache.residentCount()).toBe(3);
         expect(errorSpy).not.toHaveBeenCalled();
     });
 
@@ -216,4 +216,53 @@ describe('FrameCache', () => {
         expect(cache.stateOf(1)).toBe('loading');
         expect(cache.stateOf(20)).toBe('absent');
     })
+
+    it('requests the window nearest-first with a forward bias', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50 });
+        cache.loadFrame(25);
+        await flush();
+
+        // current frame first (synchronous), then forward-before-back at each distance
+        expect(loader.calls.map((call) => call.index)).toEqual([25, 26, 24, 27, 23, 28, 29, 30, 31]);
+    });
+
+    it('clamps the window at the last frame', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50 });
+        cache.loadFrame(49);
+        await flush();
+
+        // window [47..55] clamps to [47, 48, 49] — nothing past the end
+        expect(new Set(loader.calls.map((call) => call.index))).toEqual(new Set([47, 48, 49]));
+        expect(loader.callsFor(50)).toBe(0);
+    });
+
+    it('does not re-request a frame that is already in flight', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50 });
+        cache.loadFrame(5);
+        cache.loadFrame(5); // same frame again before it resolves
+        expect(loader.callsFor(5)).toBe(1);
+    });
+
+    it('sums resident bytes and resets to zero on clear', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50 });
+
+        const f0 = makeFrame(10); // 120 bytes
+        const f1 = makeFrame(20); // 240 bytes
+        cache.loadFrame(0);
+        cache.loadFrame(1);
+        loader.resolve(0, f0);
+        loader.resolve(1, f1);
+        await flush();
+
+        expect(cache.status().currentBytes).toBe(f0.byteSize + f1.byteSize);
+        expect(cache.residentCount()).toBe(2);
+
+        cache.clear();
+        expect(cache.status().currentBytes).toBe(0);
+        expect(cache.residentCount()).toBe(0);
+    });
 });

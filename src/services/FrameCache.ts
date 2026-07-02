@@ -57,7 +57,7 @@ export class FrameCache {
         };
     }
 
-    emitReady(index: number, frameData: FrameData): void {
+    private emitReady(index: number, frameData: FrameData): void {
         for (const callback of this.readyCallbacks) {
             callback(index, frameData);
         }
@@ -99,7 +99,7 @@ export class FrameCache {
         this.notify();
     }
 
-    cachedCount(): number {
+    residentCount(): number {
         return this.map.size;
     }
 
@@ -109,6 +109,8 @@ export class FrameCache {
         this.inFlight.clear();
         this.readyCallbacks.clear();
         this.desired = -1;
+        this.currentBytes = 0;
+        this.currentWireBytes = 0;
     }
 
     private notify(): void {

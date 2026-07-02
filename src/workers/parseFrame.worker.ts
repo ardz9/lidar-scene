@@ -18,7 +18,7 @@ function centroidXY(rawFrame: RawFrame): [number, number] {
     return valid > 0 ? [centroidX / valid, centroidY / valid] : [0, 0];
 }
 
-function buildFrameData(rawFrame: RawFrame, offset: Vec3): FrameData {
+function buildFrameData(rawFrame: RawFrame, offset: Vec3): Pick<FrameData, 'positions' | 'count' | 'cuboids'> {
     const [offsetX, offsetY] = offset;
     const points = rawFrame.points;
     const flatPositions = new Float32Array(points.length * 3);
