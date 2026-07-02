@@ -2,10 +2,9 @@ import { Viewer } from './scene/Viewer';
 import { useState } from 'react';
 import type { CuboidHover } from './types/pandaset';
 import { Tooltip } from './ui/Tooltip';
-import { FrameStepper } from './ui/FrameStepper';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { CacheHud } from './ui/CacheHud';
-import { ResidencyStrip } from './ui/ResidencyStrip';
+import { Timeline } from './ui/Timeline';
 
 export function App() {
     const [hoveredCuboid, setHoveredCuboid] = useState<CuboidHover | null>(null);
@@ -15,10 +14,9 @@ export function App() {
             <ErrorBoundary>
                 <Viewer onHover={setHoveredCuboid} />;
             </ErrorBoundary>
-            <Tooltip hoveredCuboid={hoveredCuboid} />
-            <FrameStepper />
             <CacheHud />
-            <ResidencyStrip />
+            <Tooltip hoveredCuboid={hoveredCuboid} />
+            <Timeline />
         </>
     );
 }
