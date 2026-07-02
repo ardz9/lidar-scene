@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo } from 'react';
 import { FrameCache } from '@/services/FrameCache';
 import { PandaSetLoader } from './PandaSetLoader';
 import { useViewerStore } from '@/store/useViewerStore';
+import { FRAME_COUNT } from '@/data/frameSource';
 
 const CacheContext = createContext<FrameCache | null>(null);
 
@@ -12,7 +13,7 @@ export function useFrameCache(): FrameCache {
 }
 
 export function FrameCacheProvider({ children }: { children: React.ReactNode }) {
-    const cache = useMemo(() => new FrameCache({ loader: new PandaSetLoader() }), []);
+    const cache = useMemo(() => new FrameCache({ loader: new PandaSetLoader(), frameCount: FRAME_COUNT }), []);
 
     useEffect(() => {
         cache.loadFrame(useViewerStore.getState().frameIndex);

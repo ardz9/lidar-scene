@@ -46,6 +46,7 @@ export interface CuboidHover {
 
 export interface FrameLoader {
     loadFrame(index: number, signal?: AbortSignal): Promise<FrameData>;
+    setDesired?(index: number): void; // optional pool priority anchor for nearest first dispatch.
 }
 
 export interface ParseRequest {

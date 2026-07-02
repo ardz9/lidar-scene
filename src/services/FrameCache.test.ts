@@ -161,4 +161,35 @@ describe('FrameCache', () => {
         expect(onReady).toHaveBeenCalledWith(0, frame);
         expect(loader.callsFor(0)).toBe(1); // no second fetch
     });
+
+    it('prefetches a forward-leaning window around current frame, without overflow', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50 });
+
+        cache.loadFrame(0);
+        await flush();
+
+        const expectedWindow = [0,1,2,3,4,5,6];
+        for (const i of expectedWindow) expect(loader.callsFor(i)).toBe(1);
+        expect(loader.callsFor(-1)).toBe(0);
+        expect(loader.callsFor(7)).toBe(0);
+    })
+
+    it('aborts in-flight loads when their frame leaves the prefetch window', async () => {
+        const loader = new FakeLoader();
+        const cache = new FrameCache({ loader, frameCount: 50 });
+
+        const abortedWindow = [0,1,2,3,4,5,6];
+        const newWindow = [38,39,40,41,42,43,44,45,46];
+
+        cache.loadFrame(0);
+        await flush();
+        for (const i of abortedWindow) expect(loader.signalFor(i)?.aborted).toBe(false);
+
+        cache.loadFrame(40);
+        await flush();
+
+        for (const i of abortedWindow) expect(loader.signalFor(i)?.aborted).toBe(true);
+        for (const i of newWindow) expect(loader.callsFor(i)).toBe(1);
+    })
 });
