@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { FRAME_COUNT } from '@/data/frameSource';
 import { useViewerStore } from '@/store/useViewerStore';
 import type { FrameState } from '@/services/FrameCache';
+import { Kbd } from './Kbd';
 
 const TINT: Record<FrameState, string> = {
     resident: '#3fb950',
@@ -130,7 +131,15 @@ export function Timeline() {
                     {playing ? '⏸' : '▶'}
                 </button>
                 <span>frame {frameIndex + 1} / {FRAME_COUNT}</span>
-                <span style={{ marginLeft: 'auto', opacity: 0.5 }}>space play · , / . step · drag to seek</span>
+                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, opacity: 0.7 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <Kbd>Space</Kbd> play
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <Kbd>,</Kbd> <Kbd>.</Kbd> step
+                    </span>
+                    <span>drag to seek</span>
+                </div>
             </div>
 
             <div
