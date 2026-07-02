@@ -4,6 +4,10 @@ A full‑screen 3D viewer for real self‑driving‑car LiDAR (PandaSet). It str
 
 Built with React + TypeScript and three.js (via `@react-three/fiber` / `drei`), bundled by Parcel.
 
+## Live deploy
+
+[Live](https://lidar-scene.vercel.app/)
+
 ## Quick start
 
 Requires Node 18+.
