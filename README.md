@@ -1,60 +1,106 @@
-# 3D Scene Visualization Challenge
+# PandaSet LiDAR Scene Viewer
 
-Welcome to our technical challenge! In this exercise, you are tasked to create a 3D visualization tool using the dependencies provided in the `package.json`. Your application will render a 3D scene given a JSON input containing information about points and cuboids.
+A full‑screen 3D viewer for real self‑driving‑car LiDAR (PandaSet). It streams 50 frames of point‑cloud + annotation data, renders points height‑colored and annotation cuboids as translucent boxes, and lets scrub and play the sequence. All on top of a memory‑aware `FrameCache` with a hard, configurable budget.
 
-### Provided Files
+Built with React + TypeScript and three.js (via `@react-three/fiber` / `drei`), bundled by Parcel.
 
-- `package.json`: Contains the dependencies that should be used to build the application.
-- `https://static.scale.com/uploads/pandaset-challenge/frame_00.json`: Contains the data of a 3D scene with points and cuboids.
+## Quick start
 
-### Requirements
+Requires Node 18+.
 
-#### General
+```bash
+npm install
+npm start
+```
 
-- Develop a full-screen 3D application.
-- Use all dependencies listed in the `package.json`.
-- Fetch and render points and cuboids from the provided `frame_00.json`.
-- Implement camera controls (pan, zoom, and rotate) to navigate through the 3D scene.
+Frame data is fetched at runtime from the public PandaSet challenge bucket
+(`https://static.scale.com/uploads/pandaset-challenge/frame_00.json` … `frame_49.json`) —
+there are no local data files to download.
 
-#### Points
+Other scripts:
 
-- Each point should be rendered in the 3D space according to its coordinates.
-- The color of the points should be determined by their height (Z-coordinate). You may choose a color gradient or a set of predefined colors to map against various height ranges.
+```bash
+npm run build      # production bundle -> dist/
+npm run check      # TypeScript type-check (tsc --noEmit)
+npm run test:run   # run the unit tests once (Vitest)
+npm test           # tests in watch mode
+```
 
-#### Cuboids
+## Configuration
 
-- Render each cuboid according to its position, rotation and dimensions in the 3D space.
-- Cuboid faces should be semi-transparent.
-- Edges/lines of the cuboids should be solid and well defined.
-- Show extra relevant cuboid information on hover (using tooltips or a side panel).
+**`MAX_FRAME_CACHE_MB`** — a hard cap on resident frame memory, read from the URL query string, to emulate constrained hardware.
 
-#### Timeline
+- Default **512** MB; clamped to **[16, 4096]**.
+- Set it in the URL: `http://localhost:1234/?MAX_FRAME_CACHE_MB=32`.
 
-- Develop an interactive timeline that allows users to navigate through the various frames of the scene. This timeline should provide a visual indication of the current frame’s position within the entire scene and facilitate effortless exploration through all available frames. Incorporate shortcuts or controls enabling users to seamlessly transition between adjacent frames, ensuring an intuitive user experience. A total of 50 frames are available in the provided bucket for exploration and integration into the viewer.
+**Eviction demo.** Open with `?MAX_FRAME_CACHE_MB=32`, scrub forward, then jump back to frame 1: the far frame was evicted, so it re‑fetches (visible in DevTools → Network), and the timeline shows red (evicted) segments trailing the playhead. At the default cap all 50 frames stay resident and nothing evicts.
 
-### Cache Layer
+## Controls
 
-- Implement a time-based `FrameCache` service that owns `loadFrame`, `getFrame`, eviction, and metrics. Keep a configurable sliding window of timeline frames (e.g., previous/current/next) in memory so seeking stays smooth.
-- Each cache entry stores its typed-array/geometry buffers, `byteSize`, `status`, and `lastAccess`. Sum all buffer sizes—including derived Three.js attributes—to track exact usage against `MAX_FRAME_CACHE_MB`.
-- Allow the app to read a `MAX_FRAME_CACHE_MB` from the query params (default 512) to emulate constrained hardware.
-- Expose cache status via CLI/env/UI with the included frames info. Respect the hard cap (evict old loads once `currentUsageMb + newSize > limitMb`) and raise a soft warning as the budget is approached.
+**Mouse** (OrbitControls, with damping): **drag** orbit · **scroll** zoom · **right‑drag** pan.
 
-### Navigation Controls
-- Implement WASD key controls to move the camera parallel to the ground plane of the scene.
-- Implement Q/E key controls to move the camera along the vertical axis (perpendicular to the ground plane).
-- Implement arrow key (↑←↓→) controls to rotate and pan the camera view.
+**Keyboard:**
 
-### Evaluation Criteria
+| Key | Action |
+| --- | --- |
+| `W` `A` `S` `D` | pan across the ground plane (relative to view) |
+| `Q` / `E` | move down / up (world vertical) |
+| `↑ ↓ ← →` | orbit (tilt / rotate); tilt is clamped off the poles |
+| `Shift` | hold to move ~4× faster |
+| `,` / `.` | step to the previous / next frame |
+| `Space` | play / pause (ready‑gated ~10 Hz, loops 49 → 0) |
 
-- **Functionality**: Does the application fulfill the primary requirements?
-- **Code Quality**: Is the code well-organized, easy to read, and follows best practices?
-- **Visualization**: Is the visualization effective, intuitive, and aesthetically pleasing?
-- **Performance**: Does the app run smoothly, even with large datasets?
-- **Usability**: Is the application user-friendly and accessible?
+## Project organization
 
-### Use of External Resources
+```
+src/
+  main.tsx                     app entry (mounts <App/>)
+  App.tsx                      composes the canvas + DOM overlays
+  index.html                   Parcel entry document
+  three-elements.d.ts          JSX typing for the custom <heightColorMaterial> element
+  data/frameSource.ts          frame URLs + FRAME_COUNT (50)
+  types/pandaset.ts            shared types (FrameData, Cuboid, FrameLoader, worker protocol)
 
-- Candidates are permitted to use Google, consult official documentation, or seek assistance from AI models like ChatGPT during the challenge.
-- Take into account that you should be able to explain, replicate, defend and justify the code you write. If you need to use code generators for any part of your solution, please specify which part and why it was necessary.
-- While leveraging external resources is allowed, candidates are expected to navigate through the challenge primarily with their knowledge and skills.
-- If external resources were consulted for specific solutions, problem-solving, or coding implementations during the challenge, candidates are required to explicitly mention these instances.
+  scene/                       everything inside the R3F <Canvas>
+    Viewer.tsx                 <Canvas>, OrbitControls, deselect-on-empty-click
+    SceneRoot.tsx              rotates PandaSet Z-up data into three.js Y-up
+    SceneContent.tsx           <PointCloud/> + <Cuboids/>
+    PointCloud.tsx             one persistent buffer; swaps geometry on cache onReady
+    HeightColorMaterial.tsx    shader-material wrapper
+    Cuboids.tsx                translucent boxes + solid edges; hover + click-to-pin
+    KeyboardCameraRig.tsx      WASD/QE/arrow camera controls layered on OrbitControls
+
+  services/
+    FrameCache.ts              the cache: prefetch window, byte ledger, LRU eviction  <- centerpiece
+    FrameCacheProvider.tsx     builds the cache, reads MAX_FRAME_CACHE_MB, wires the store
+    PandaSetLoader.ts          fetch + worker-pool orchestration (implements FrameLoader)
+
+  workers/parseFrame.worker.ts off-thread JSON parse -> tight Float32Array (transferred back)
+  shaders/height.*.ts          height -> Turbo colormap (GLSL)
+  store/useViewerStore.ts      zustand store (frame index, cuboids, cache status, playback, selection)
+  ui/                          DOM overlays: Timeline, CacheHud, InfoPanel, Tooltip, ErrorBoundary
+```
+
+## The FrameCache internals
+
+A memory‑aware service under a hard byte budget.
+
+- **Sliding‑window prefetch.** Around the desired frame `i` it keeps a forward‑biased window `[i‑2, i+6]`, requested nearest‑first. When the window moves, loads that fell outside it are aborted (their fetch is cancelled). Reconciliation is coalesced to one animation frame, but the *current* frame is requested immediately so the visible frame never waits on a rAF tick.
+- **Byte‑level tracking.** Each entry records `byteSize` (the `Float32Array.byteLength` — the metric the cap governs) and `wireBytes` (the original JSON size — surfaced in the HUD to show the ~2× JSON → typed‑array compaction). The cache keeps running sums, updated incrementally on insert and evict.
+- **Window‑pinned LRU eviction.** On every insert, if resident bytes exceed the cap, it evicts the least‑recently‑**viewed** *unpinned* frame until it fits — where "pinned" is the current window. Recency is stamped on view (a navigation), so a prefetched‑but‑never‑seen frame is evicted first. If only pinned frames remain, the cap is exceeded rather than dropping a frame the viewer needs (**pinned‑always‑wins**): the cap is hard for the *evictable tail*, and the small working set is never sacrificed. Eviction is a heap‑only drop — the displayed buffer is a separate allocation, so there is nothing to dispose and the screen never blanks.
+- **Configurable cap + soft warning.** `MAX_FRAME_CACHE_MB` sets the cap; at ≥85% the HUD shows a near‑cap indicator and one `console.warn` fires per upward crossing (warn‑only — no behavior change).
+- **Invariant, under test.** After every insert: resident bytes ≤ cap **or** every resident frame is pinned. The 17 Vitest cases cover this property plus LRU ordering, never‑evict‑in‑window, exact byte accounting, evicted ↔ reload transitions, abort‑on‑supersede, and the ready emit.
+
+## Tradeoffs and deliberate cuts
+
+- **Worker pool is not torn down on unmount / HMR.** The pool lives for the session (correct for a single‑page viewer); in dev, hot‑reload can leak workers until a refresh. A production teardown would `terminate()` on unmount.
+- **Playback is strictly ready‑gated.** It never advances past a frame that is not on screen, so a persistent load failure stalls playback rather than skipping.
+- **Point ceiling `MAX_POINTS = 250k`.** One pre‑allocated buffer, sized for the data (frame 0 ≈ 169k points). A frame exceeding 250k would be clipped; raising the ceiling is a one‑line change at a memory cost.
+
+## Attribution
+
+Point colors use the **Turbo** colormap by Anton Mikhailov (© 2019 Google LLC, Apache‑2.0), reimplemented in GLSL.
+
+## AI assistance
+
+This project was built with AI assistance. See [AI_USAGE.md](./AI_USAGE.md) for a component‑by‑component disclosure.
