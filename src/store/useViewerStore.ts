@@ -4,18 +4,28 @@ import type { CacheStatus } from '@/services/FrameCache';
 
 interface ViewerState {
     frameIndex: number; // desired frame
+    displayedFrame: number; // frame actually on screen, set when PointCloud renders it
     currentCuboids: Cuboid[];
     cacheStatus: CacheStatus | null;
+    playing: boolean;
     setFrameIndex: (index: number) => void;
+    setDisplayedFrame: (index: number) => void;
     setCurrentCuboids: (cuboids: Cuboid[]) => void;
     setCacheStatus: (status: CacheStatus) => void;
+    setPlaying: (playing: boolean) => void;
+    togglePlaying: () => void;
 }
 
 export const useViewerStore = create<ViewerState>((set) => ({
     frameIndex: 0,
+    displayedFrame: -1,
     currentCuboids: [],
     cacheStatus: null,
+    playing: false,
     setFrameIndex: (index: number) => set({ frameIndex: index }),
+    setDisplayedFrame: (index: number) => set({ displayedFrame: index }),
     setCurrentCuboids: (cuboids: Cuboid[]) => set({ currentCuboids: cuboids }),
     setCacheStatus: (status: CacheStatus) => set({ cacheStatus: status }),
+    setPlaying: (playing: boolean) => set({ playing }),
+    togglePlaying: () => set((state) => ({ playing: !state.playing })),
 }));

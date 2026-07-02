@@ -4,6 +4,7 @@ import { SceneRoot } from '@/scene/SceneRoot';
 import { SceneContent } from './SceneContent';
 import type { CuboidHover } from '@/types/pandaset';
 import { FrameCacheProvider } from '@/services/FrameCacheProvider';
+import { KeyboardCameraRig } from './KeyboardCameraRig';
 
 export function Viewer({ onHover }: { onHover: (hoveredCuboid: CuboidHover | null) => void }) {
     return (
@@ -16,6 +17,7 @@ export function Viewer({ onHover }: { onHover: (hoveredCuboid: CuboidHover | nul
                 </SceneRoot>
             </FrameCacheProvider>
             <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
+            <KeyboardCameraRig />
         </Canvas>
     );
 }  

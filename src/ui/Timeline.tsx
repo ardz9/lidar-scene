@@ -10,6 +10,8 @@ const TINT: Record<FrameState, string> = {
     absent: 'rgba(255, 255, 255, 0.16)',
 };
 
+const HOLD_MS = 100; // minimum on-screen time per frame while playing, roughly 10 Hz
+
 function isEditable(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
 
@@ -18,22 +20,28 @@ function isEditable(target: EventTarget | null): boolean {
 
 export function Timeline() {
     const frameIndex = useViewerStore((state) => state.frameIndex);
-    const setFrameIndex = useViewerStore((state) => state.setFrameIndex);
+    const playing = useViewerStore((state) => state.playing);
     const residency = useViewerStore((state) => state.cacheStatus?.residency);
     const trackRef = useRef<HTMLDivElement>(null);
     const dragging = useRef(false);
 
-    const step = (delta: number) => {
-        const current = useViewerStore.getState().frameIndex;
-        setFrameIndex(Math.min(FRAME_COUNT - 1, Math.max(0, current + delta)));
+    const seek = (index: number) => {
+        useViewerStore.getState().setPlaying(false);
+        useViewerStore.getState().setFrameIndex(Math.min(FRAME_COUNT - 1, Math.max(0, index)));
     };
+    const step = (delta: number) => seek(useViewerStore.getState().frameIndex + delta);
 
-    // Arrows are reserved for the camera rig, so only comma/period step frames here.
+    // Space toggles play/pause; comma/period step frames. Arrows belong to the camera rig.
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (isEditable(event.target)) return;
 
-            if (event.key === ',') step(-1);
+            if (event.code === 'Space') {
+                if (event.target instanceof HTMLButtonElement) return; // the focused button handles its own Space
+
+                event.preventDefault();
+                useViewerStore.getState().togglePlaying();
+            } else if (event.key === ',') step(-1);
             else if (event.key === '.') step(1);
         };
 
@@ -41,14 +49,47 @@ export function Timeline() {
         return () => window.removeEventListener('keydown', onKey);
     }, []);
 
+    // Advances roughly 10 Hz, only once the desired frame is actually displayed, looping 49 -> 0.
+    useEffect(() => {
+        if (!playing) return;
+
+        let raf = 0;
+        let cancelled = false;
+        let shownAt: number | null = null;
+
+        const loop = () => {
+            if (cancelled) return;
+
+            const { frameIndex: current, displayedFrame } = useViewerStore.getState();
+            const now = performance.now();
+
+            if (displayedFrame === current) {
+                if (shownAt === null) shownAt = now;
+                if (now - shownAt >= HOLD_MS) {
+                    useViewerStore.getState().setFrameIndex(current >= FRAME_COUNT - 1 ? 0 : current + 1);
+                    shownAt = null;
+                }
+            } else {
+                shownAt = null; // still loading the current frame, hold here
+            }
+
+            raf = requestAnimationFrame(loop);
+        };
+
+        raf = requestAnimationFrame(loop);
+        return () => {
+            cancelled = true;
+            cancelAnimationFrame(raf);
+        };
+    }, [playing]);
+
     const seekFromClientX = (clientX: number) => {
         const track = trackRef.current;
         if (!track) return;
 
         const rect = track.getBoundingClientRect();
         const ratio = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
-        const index = Math.round(ratio * (FRAME_COUNT - 1));
-        setFrameIndex(Math.min(FRAME_COUNT - 1, Math.max(0, index)));
+        seek(Math.round(ratio * (FRAME_COUNT - 1)));
     };
 
     return (
@@ -70,9 +111,26 @@ export function Timeline() {
                 userSelect: 'none',
             }}
         >
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                <button
+                    onClick={() => useViewerStore.getState().togglePlaying()}
+                    aria-label={playing ? 'Pause' : 'Play'}
+                    style={{
+                        width: 28,
+                        height: 24,
+                        borderRadius: 6,
+                        cursor: 'pointer',
+                        background: 'rgba(255, 255, 255, 0.08)',
+                        color: '#e6e8ec',
+                        border: '1px solid rgba(255, 255, 255, 0.18)',
+                        font: '12px monospace',
+                        lineHeight: 1,
+                    }}
+                >
+                    {playing ? '⏸' : '▶'}
+                </button>
                 <span>frame {frameIndex + 1} / {FRAME_COUNT}</span>
-                <span style={{ opacity: 0.5 }}>, / . step · drag to seek</span>
+                <span style={{ marginLeft: 'auto', opacity: 0.5 }}>space play · , / . step · drag to seek</span>
             </div>
 
             <div

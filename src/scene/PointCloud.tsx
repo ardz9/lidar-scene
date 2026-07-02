@@ -29,6 +29,7 @@ export function PointCloud() {
             attribute.needsUpdate = true;
             geometry.setDrawRange(0, n);
             useViewerStore.getState().setCurrentCuboids(frameData.cuboids);
+            useViewerStore.getState().setDisplayedFrame(index);
         });
 
         return unsubscribe;
